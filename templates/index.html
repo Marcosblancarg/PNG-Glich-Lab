@@ -375,7 +375,7 @@
               </div>
             </div>
             <button id="btnExportAnim" class="btn-anim-export">
-              <span>🎬 GENERAR Y DESCARGAR LOOP</span>
+              <span>🎬 PREVISUALIZAR LOOP</span>
             </button>
           </div>
 
@@ -437,6 +437,26 @@
     </aside>
 
   </main>
+
+  <!-- Animated GIF / WebP Preview Modal -->
+  <div id="animPreviewModal" class="anim-modal-backdrop" style="display:none;">
+    <div class="anim-modal-card">
+      <div class="anim-modal-header">
+        <div class="anim-modal-title">🎬 VISTA PREVIA DEL LOOP ANIMADO</div>
+        <button id="btnCloseAnimModal" class="btn-icon-sm" title="Cerrar (Esc)">✕</button>
+      </div>
+      <div id="animModalStage" class="anim-modal-stage">
+        <img id="animPreviewImg" alt="Vista previa del loop animado">
+      </div>
+      <div class="anim-modal-footer">
+        <div id="animPreviewMeta" class="anim-modal-meta">GIF · 8 frames · 10 FPS · -- KB</div>
+        <div class="anim-modal-actions">
+          <button id="btnAnimRegenSeed" class="btn-top" title="Generar de nuevo con otra semilla aleatoria">🎲 Otra Semilla</button>
+          <button id="btnAnimDownloadNow" class="btn-export-hd">💾 DESCARGAR LOOP</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <script src="/static/js/viewport.js"></script>
   <script src="/static/js/controls.js"></script>

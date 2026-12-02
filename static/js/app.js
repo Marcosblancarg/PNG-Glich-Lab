@@ -799,9 +799,17 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Animated GIF / WebP
+  // Animated GIF / WebP Preview Modal
   const animFramesInput = document.getElementById("animFramesInput");
   const animFpsInput = document.getElementById("animFpsInput");
+  const animPreviewModal = document.getElementById("animPreviewModal");
+  const animPreviewImg = document.getElementById("animPreviewImg");
+  const animPreviewMeta = document.getElementById("animPreviewMeta");
+  const animModalStage = document.getElementById("animModalStage");
+  let pendingAnimBlob = null;
+  let pendingAnimUrl = null;
+  let pendingAnimFilename = "glitch_loop.gif";
+
   animFramesInput?.addEventListener("input", () => {
     document.getElementById("animFramesVal").textContent = animFramesInput.value;
   });
@@ -809,7 +817,17 @@ document.addEventListener("DOMContentLoaded", () => {
     document.getElementById("animFpsVal").textContent = animFpsInput.value;
   });
 
-  document.getElementById("btnExportAnim")?.addEventListener("click", async () => {
+  function closeAnimModal() {
+    if (animPreviewModal) animPreviewModal.style.display = "none";
+    if (pendingAnimUrl) {
+      URL.revokeObjectURL(pendingAnimUrl);
+      pendingAnimUrl = null;
+    }
+    pendingAnimBlob = null;
+    if (animPreviewImg) animPreviewImg.removeAttribute("src");
+  }
+
+  async function generateAnimPreview(overrideSeed = null) {
     if (!state.activeImageId) {
       showToast("Primero carga una imagen", "error");
       return;
@@ -818,8 +836,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const animMode = document.getElementById("animModeSelect")?.value || "chaotic";
     const frames = parseInt(animFramesInput?.value || "8", 10);
     const fps = parseInt(animFpsInput?.value || "10", 10);
+    const useSeed = overrideSeed ?? state.seed ?? StudioControls.generateSeed();
 
-    setBlockingLoader(true, `GENERANDO ${fmt.toUpperCase()} (${frames} FRAMES)...`);
+    setBlockingLoader(true, `GENERANDO PREVIEW ${fmt.toUpperCase()} (${frames} FRAMES)...`);
     try {
       const res = await fetch("/api/export-animation", {
         method: "POST",
@@ -827,7 +846,7 @@ document.addEventListener("DOMContentLoaded", () => {
         body: JSON.stringify({
           image_id: state.activeImageId,
           intensity: state.intensity,
-          seed: state.seed,
+          seed: useSeed,
           chain: state.chain,
           opacity: state.opacity,
           blend_mode: state.blendMode,
@@ -839,15 +858,44 @@ document.addEventListener("DOMContentLoaded", () => {
           max_size: 720,
         }),
       });
-      if (!res.ok) throw new Error("Error generando la animación");
+      if (!res.ok) throw new Error("Error generando la vista previa animada");
+
       const blob = await res.blob();
-      triggerDownload(blob, `glitch_v2_loop_${state.seed}_${frames}f.${fmt}`);
-      showToast(`Animación ${fmt.toUpperCase()} descargada (${frames} frames)`, "success");
+      if (pendingAnimUrl) URL.revokeObjectURL(pendingAnimUrl);
+      pendingAnimBlob = blob;
+      pendingAnimUrl = URL.createObjectURL(blob);
+      pendingAnimFilename = `glitch_v2_loop_${useSeed}_${frames}f.${fmt}`;
+
+      const sizeStr =
+        blob.size >= 1024 * 1024
+          ? `${(blob.size / (1024 * 1024)).toFixed(2)} MB`
+          : `${(blob.size / 1024).toFixed(1)} KB`;
+
+      if (animPreviewImg) animPreviewImg.src = pendingAnimUrl;
+      if (animPreviewMeta) {
+        animPreviewMeta.textContent = `${fmt.toUpperCase()} · ${frames} frames · ${fps} FPS · SEED ${useSeed} · ${sizeStr}`;
+      }
+      animModalStage?.classList.toggle("alpha-grid", state.preserveAlpha && fmt === "webp");
+      if (animPreviewModal) animPreviewModal.style.display = "flex";
     } catch (err) {
       showToast(err.message, "error");
     } finally {
       setBlockingLoader(false);
     }
+  }
+
+  document.getElementById("btnExportAnim")?.addEventListener("click", () => generateAnimPreview());
+  document.getElementById("btnCloseAnimModal")?.addEventListener("click", closeAnimModal);
+  animPreviewModal?.addEventListener("click", (e) => {
+    if (e.target === animPreviewModal) closeAnimModal();
+  });
+  document.getElementById("btnAnimRegenSeed")?.addEventListener("click", () => {
+    generateAnimPreview(StudioControls.generateSeed());
+  });
+  document.getElementById("btnAnimDownloadNow")?.addEventListener("click", () => {
+    if (!pendingAnimBlob) return;
+    triggerDownload(pendingAnimBlob, pendingAnimFilename);
+    showToast(`Loop descargado (${pendingAnimFilename})`, "success");
   });
 
   // Export / Import Recipe JSON
@@ -907,6 +955,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // ==================== KEYBOARD SHORTCUTS ====================
   window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && animPreviewModal && animPreviewModal.style.display !== "none") {
+      closeAnimModal();
+      return;
+    }
+
     const tag = document.activeElement?.tagName;
     const isTyping = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
 
