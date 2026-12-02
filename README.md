@@ -4,13 +4,17 @@ Estudio web local de arte glitch destructivo con interfaz optimizada para **16:9
 
 ![GLITCH_CORE STUDIO v2.0 — Interfaz 16:9](assets/showcase/studio_v2_ui.jpg)
 
-## Galería de Ejemplos
+## Galería Animada (Loops GIF — 16 frames)
 
-| Ondas Líquidas & Warp | CRT & Aberración Cromática |
+| Loop 16:9 — Ondas & Warp | Loop 16:9 — Neon CRT |
 | :---: | :---: |
-| ![Ondas Líquidas](assets/showcase/sample_wave_liquid.jpg) | ![Neon CRT](assets/showcase/sample_neon_crt.jpg) |
-| **Estética Analógica / CRT** | **Bloques, Desgarro & Databend** |
-| ![Street CRT](assets/showcase/sample_street_crt.jpg) | ![Street Glitch](assets/showcase/sample_street_glitch.jpg) |
+| ![Glitch Loop 1](assets/showcase/glitch_v2_loop_409352484_16f.gif) | ![Glitch Loop 2](assets/showcase/glitch_v2_loop_596670855_16f.gif) |
+| **Loop 1:1 — Cyber Street I** | **Loop 1:1 — Cyber Street II** |
+| ![Glitch Loop 3](assets/showcase/glitch_v2_loop_396345685_16f.gif) | ![Glitch Loop 4](assets/showcase/glitch_v2_loop_632992337_16f.gif) |
+
+### Render Estático HD
+
+![Render Estático HD](assets/showcase/sample_street_glitch.jpg)
 
 ## Características principales (v2.0)
 
