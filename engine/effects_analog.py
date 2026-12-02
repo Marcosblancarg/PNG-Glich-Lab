@@ -1,14 +1,21 @@
 """
 engine/effects_analog.py
-New v2.0 analog / optical / CRT hardware simulation effects.
+New v2.0 analog / optical / CRT hardware simulation effects (pure Pillow + NumPy).
 """
 
 import numpy as np
-from scipy.ndimage import gaussian_filter
+from PIL import Image, ImageFilter
 
 
 def _factor(intensity: int) -> float:
     return max(0.0, min(1.0, intensity / 100.0))
+
+
+def _gaussian_blur_rgb(arr_uint8: np.ndarray, radius: float) -> np.ndarray:
+    """Fast C-accelerated RGB Gaussian blur using Pillow."""
+    img = Image.fromarray(arr_uint8)
+    blurred = img.filter(ImageFilter.GaussianBlur(radius=max(0.1, float(radius))))
+    return np.array(blurred, dtype=np.float32)
 
 
 def effect_crt_phosphor(arr, rng, nrng, intensity):
@@ -22,9 +29,7 @@ def effect_crt_phosphor(arr, rng, nrng, intensity):
 
     # 1. Subtle phosphor bloom
     sigma = max(0.6, 1.5 * f)
-    glow = np.empty_like(out)
-    for c in range(3):
-        glow[..., c] = gaussian_filter(out[..., c], sigma=sigma)
+    glow = _gaussian_blur_rgb(arr, sigma)
     out = out * (1.0 - 0.25 * f) + np.maximum(out, glow * 1.15) * (0.25 * f)
 
     # 2. RGB aperture grille phosphor mask (repeating R-G-B vertical subpixel boost)
@@ -69,13 +74,11 @@ def effect_neon_bloom(arr, rng, nrng, intensity):
     threshold = max(0.25, 0.72 - 0.35 * f)
     lum = 0.299 * src[..., 0] + 0.587 * src[..., 1] + 0.114 * src[..., 2]
     hl_mask = np.clip((lum - threshold) / max(0.05, 1.0 - threshold), 0.0, 1.0)
-    highlights = src * hl_mask[..., None]
+    highlights_u8 = np.clip(src * hl_mask[..., None] * 255.0, 0, 255).astype(np.uint8)
 
     # Multi-scale bloom blur
     sigma = max(1.5, min(h, w) * (0.008 + 0.022 * f))
-    blurred = np.empty_like(highlights)
-    for c in range(3):
-        blurred[..., c] = gaussian_filter(highlights[..., c], sigma=sigma)
+    blurred = _gaussian_blur_rgb(highlights_u8, sigma) / 255.0
 
     # Slight saturation/color tint boost on the halo
     tint = np.array([

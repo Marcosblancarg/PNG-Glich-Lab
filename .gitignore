@@ -7,6 +7,12 @@ venv/
 env/
 .pytest_cache/
 
+# Build / Packaging
+build/
+dist/
+build_assets/
+*.spec
+
 # Environment & secrets
 .env
 .env.local

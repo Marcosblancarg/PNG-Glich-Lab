@@ -8,6 +8,7 @@ Features in-memory image session caching for ultra-fast iterative rendering,
 import base64
 import io
 import random
+import sys
 import time
 import uuid
 from collections import OrderedDict
@@ -32,7 +33,7 @@ from engine import (
     generate_animation_bytes,
 )
 
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 STATIC_DIR = BASE_DIR / "static"
 TEMPLATES_DIR = BASE_DIR / "templates"
 

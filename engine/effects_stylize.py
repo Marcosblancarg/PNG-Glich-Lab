@@ -1,10 +1,9 @@
 """
 engine/effects_stylize.py
-New v2.0 retro, dithering, thermal/duotone, and neon-edge stylize effects.
+New v2.0 retro, dithering, thermal/duotone, and neon-edge stylize effects (pure NumPy).
 """
 
 import numpy as np
-from scipy.ndimage import sobel
 
 
 def _factor(intensity: int) -> float:
@@ -134,8 +133,9 @@ def effect_edge_neon(arr, rng, nrng, intensity):
         return arr
 
     gray = (0.299 * arr[..., 0] + 0.587 * arr[..., 1] + 0.114 * arr[..., 2]).astype(np.float32)
-    gx = sobel(gray, axis=1)
-    gy = sobel(gray, axis=0)
+    p = np.pad(gray, 1, mode="edge")
+    gx = (p[:-2, 2:] + 2.0 * p[1:-1, 2:] + p[2:, 2:]) - (p[:-2, :-2] + 2.0 * p[1:-1, :-2] + p[2:, :-2])
+    gy = (p[2:, :-2] + 2.0 * p[2:, 1:-1] + p[2:, 2:]) - (p[:-2, :-2] + 2.0 * p[:-2, 1:-1] + p[:-2, 2:])
     mag = np.hypot(gx, gy)
     max_mag = float(mag.max())
     if max_mag > 1e-5:

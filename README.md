@@ -28,7 +28,14 @@ Estudio web local de arte glitch destructivo con interfaz optimizada para **16:9
 - **Flujo de estudio 16:9:** Zoom con rueda + pan, modos `Glitch` / `Split Wipe` / `Lado a Lado` / `Original` / `4× Variantes`, tecla `Espacio` para ver el original, Historial visual con `Undo/Redo` y favoritos `⭐`, bucle `♻️ Re-Glitch Encima`, preservación de transparencia **PNG Alpha**, modos de fusión y 10 recetas listas.
 - **Exportación:** `PNG` / `JPG` / `WEBP` a resolución original completa, copia al portapapeles con 1 clic y exportación de loops **GIF / WebP animados**.
 
-## Instalación y uso
+## Descarga Directa (Sin instalar Python)
+
+Ve a la pestaña **[Releases](https://github.com/Marcosblancarg/PNG-Glich-Lab/releases)** y descarga la versión para tu sistema:
+
+- **Windows (64-bit):** `GlitchCoreStudio-Windows.exe` — Doble clic y se abre automáticamente en tu navegador.
+- **macOS Apple Silicon (M1 / M2 / M3 / M4):** `GlitchCoreStudio-macOS-AppleSilicon.zip` — Descomprime y abre `GlitchCoreStudio.app`.
+
+## Instalación y uso (Modo Desarrollador)
 
 ### Requisitos
 Python 3.10+ y dependencias:

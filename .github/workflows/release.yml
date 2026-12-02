@@ -1,0 +1,169 @@
+name: Build & Publish Standalone Release (Windows + macOS M-Series)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v2.0.0)"
+        required: true
+        default: "v2.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows (.exe)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies & PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Generate app icon
+        run: python build_icon.py
+
+      - name: Build Windows portable .exe
+        run: |
+          pyinstaller --noconfirm --clean --onefile `
+            --name "GlitchCoreStudio-Windows" `
+            --icon "build_assets/icon.ico" `
+            --add-data "templates;templates" `
+            --add-data "static;static" `
+            --collect-submodules engine `
+            --hidden-import uvicorn.logging `
+            --hidden-import uvicorn.loops `
+            --hidden-import uvicorn.loops.auto `
+            --hidden-import uvicorn.protocols `
+            --hidden-import uvicorn.protocols.http `
+            --hidden-import uvicorn.protocols.http.auto `
+            --hidden-import uvicorn.protocols.http.h11_impl `
+            --hidden-import uvicorn.protocols.websockets `
+            --hidden-import uvicorn.protocols.websockets.auto `
+            --hidden-import uvicorn.lifespan `
+            --hidden-import uvicorn.lifespan.on `
+            --hidden-import uvicorn.lifespan.off `
+            --hidden-import python_multipart `
+            --hidden-import multipart `
+            --hidden-import multipart.multipart `
+            launcher.py
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows
+          path: dist/GlitchCoreStudio-Windows.exe
+
+  build-macos-arm64:
+    name: Build macOS Apple Silicon (M-Series)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies & PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Generate macOS .icns icon
+        run: |
+          python build_icon.py
+          mkdir -p build_assets/AppIcon.iconset
+          for sz in 16 32 128 256 512; do
+            sips -z $sz $sz build_assets/icon.png --out build_assets/AppIcon.iconset/icon_${sz}x${sz}.png
+          done
+          sips -z 32 32   build_assets/icon.png --out build_assets/AppIcon.iconset/icon_16x16@2x.png
+          sips -z 64 64   build_assets/icon.png --out build_assets/AppIcon.iconset/icon_32x32@2x.png
+          sips -z 256 256 build_assets/icon.png --out build_assets/AppIcon.iconset/icon_128x128@2x.png
+          sips -z 512 512 build_assets/icon.png --out build_assets/AppIcon.iconset/icon_256x256@2x.png
+          cp build_assets/icon.png build_assets/AppIcon.iconset/icon_512x512@2x.png
+          iconutil -c icns build_assets/AppIcon.iconset -o build_assets/icon.icns
+
+      - name: Build macOS Apple Silicon .app bundle
+        run: |
+          pyinstaller --noconfirm --clean --onedir --windowed \
+            --name "GlitchCoreStudio" \
+            --icon "build_assets/icon.icns" \
+            --osx-bundle-identifier "com.marcosblancarg.glitchcorestudio" \
+            --add-data "templates:templates" \
+            --add-data "static:static" \
+            --collect-submodules engine \
+            --hidden-import uvicorn.logging \
+            --hidden-import uvicorn.loops \
+            --hidden-import uvicorn.loops.auto \
+            --hidden-import uvicorn.protocols \
+            --hidden-import uvicorn.protocols.http \
+            --hidden-import uvicorn.protocols.http.auto \
+            --hidden-import uvicorn.protocols.http.h11_impl \
+            --hidden-import uvicorn.protocols.websockets \
+            --hidden-import uvicorn.protocols.websockets.auto \
+            --hidden-import uvicorn.lifespan \
+            --hidden-import uvicorn.lifespan.on \
+            --hidden-import uvicorn.lifespan.off \
+            --hidden-import python_multipart \
+            --hidden-import multipart \
+            --hidden-import multipart.multipart \
+            launcher.py
+          ditto -c -k --sequesterRsrc --keepParent "dist/GlitchCoreStudio.app" "dist/GlitchCoreStudio-macOS-AppleSilicon.zip"
+
+      - name: Upload macOS artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos
+          path: dist/GlitchCoreStudio-macOS-AppleSilicon.zip
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-windows, build-macos-arm64]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-files
+          merge-multiple: true
+
+      - name: Determine release tag
+        id: tag
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "name=${{ github.event.inputs.tag }}" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.tag.outputs.name }}
+          name: "GLITCH_CORE STUDIO ${{ steps.tag.outputs.name }}"
+          draft: false
+          prerelease: false
+          body: |
+            ## ⚡ GLITCH_CORE STUDIO ${{ steps.tag.outputs.name }} — Standalone Releases
+
+            Descarga y ejecuta sin instalar Python ni librerías:
+
+            - **Windows (64-bit):** `GlitchCoreStudio-Windows.exe` — Doble clic para abrir la app en tu navegador. *(Primera vez en SmartScreen: "Más información → Ejecutar de todas formas")*
+            - **macOS Apple Silicon (M1/M2/M3/M4):** `GlitchCoreStudio-macOS-AppleSilicon.zip` — Descomprime y abre `GlitchCoreStudio.app`. *(Primera vez en Gatekeeper: clic derecho → Abrir, o permitir en Ajustes → Privacidad y seguridad)*
+          files: |
+            release-files/GlitchCoreStudio-Windows.exe
+            release-files/GlitchCoreStudio-macOS-AppleSilicon.zip
