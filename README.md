@@ -2,6 +2,16 @@
 
 Estudio web local de arte glitch destructivo con interfaz optimizada para **16:9**, motor modular de **34 efectos**, cadena reordenable, suite completa de aleatoriedad con candados y exportación en alta resolución o loops animados (`GIF` / `WebP`).
 
+![GLITCH_CORE STUDIO v2.0 — Interfaz 16:9](assets/showcase/studio_v2_ui.jpg)
+
+## Galería de Ejemplos
+
+| Ondas Líquidas & Warp | CRT & Aberración Cromática |
+| :---: | :---: |
+| ![Ondas Líquidas](assets/showcase/sample_wave_liquid.jpg) | ![Neon CRT](assets/showcase/sample_neon_crt.jpg) |
+| **Estética Analógica / CRT** | **Bloques, Desgarro & Databend** |
+| ![Street CRT](assets/showcase/sample_street_crt.jpg) | ![Street Glitch](assets/showcase/sample_street_glitch.jpg) |
+
 ## Características principales (v2.0)
 
 - **34 efectos de distorsión y transformación** en 5 categorías:
