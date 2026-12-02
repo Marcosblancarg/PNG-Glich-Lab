@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="cyber">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>GLITCH_CORE STUDIO // V2.0</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Orbitron:wght@600;700;800;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/css/style.css">
+</head>
+<body>
+
+  <!-- Optional CRT Monitor Overlay -->
+  <div id="crtOverlay" class="crt-overlay disabled"></div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- Hidden file inputs -->
+  <input type="file" id="fileInput" accept="image/*" hidden>
+  <input type="file" id="importRecipeInput" accept=".json,application/json" hidden>
+
+  <!-- ==================== TOP STUDIO BAR ==================== -->
+  <header class="app-header">
+    <div class="header-left">
+      <div class="cyber-logo">
+        <span class="logo-bolt">⚡</span>
+        <span>GLITCH_CORE</span>
+        <span class="version-pill">V2.0</span>
+      </div>
+      <div class="header-divider"></div>
+      <button id="btnChangeImage" class="btn-top" title="Cargar o cambiar imagen (o arrastra / Ctrl+V)">
+        <span>📂</span><span>Imagen</span>
+      </button>
+      <button id="btnHeaderSample" class="btn-top btn-top-accent" title="Generar imagen cyberpunk de prueba">
+        <span>✨</span><span>Prueba</span>
+      </button>
+    </div>
+
+    <!-- Quick Presets Strip -->
+    <div class="header-presets">
+      <span class="presets-label">RECETAS:</span>
+      <div id="presetsStrip" class="presets-strip">
+        <!-- Populated dynamically -->
+      </div>
+    </div>
+
+    <!-- Header Right Controls -->
+    <div class="header-right">
+      <label class="toggle-chip" title="Renderizar automáticamente al mover sliders o efectos">
+        <input type="checkbox" id="autoRenderToggle" checked>
+        <span>AUTO</span>
+      </label>
+      <button id="themeToggleBtn" class="btn-top" title="Alternar entre tema Cyber Neon y Studio Dark">
+        <span>🎨</span><span id="themeLabel">Cyber</span>
+      </button>
+      <button id="crtToggleBtn" class="btn-top" title="Alternar filtro visual de monitor CRT">
+        <span>📺</span><span>CRT</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN 16:9 WORKSTATION ==================== -->
+  <main class="studio-main">
+
+    <!-- LEFT: VIEWPORT + HISTORY FILMSTRIP -->
+    <section class="workspace-panel">
+
+      <!-- Workspace Toolbar -->
+      <div class="workspace-toolbar">
+        <div class="toolbar-group">
+          <div class="view-modes" role="tablist">
+            <button class="mode-btn active" data-mode="glitch" title="Vista Glitch (mantén Espacio para ver Original)">⚡ Glitch</button>
+            <button class="mode-btn" data-mode="split" title="Comparador deslizable Antes/Después">🌓 Split</button>
+            <button class="mode-btn" data-mode="side" title="Original y Glitch lado a lado">◫ Lado a Lado</button>
+            <button class="mode-btn" data-mode="original" title="Ver imagen original">👁️ Original</button>
+            <button class="mode-btn mode-btn-variants" data-mode="variants" title="Generar y comparar 4 variantes en grilla 2x2">⊞ 4× Variantes</button>
+          </div>
+        </div>
+
+        <div class="toolbar-group">
+          <button id="btnUndo" class="btn-tool" title="Deshacer (Ctrl+Z)" disabled>↶</button>
+          <button id="btnRedo" class="btn-tool" title="Rehacer (Ctrl+Y)" disabled>↷</button>
+          <div class="toolbar-sep"></div>
+          <button id="btnFeedbackCommit" class="btn-tool btn-tool-feedback" title="Tomar el resultado actual como nueva imagen base para aplicar más glitch encima" disabled>
+            <span>♻️</span><span>Re-Glitch Encima</span>
+          </button>
+          <button id="btnRevertRoot" class="btn-tool btn-tool-warn" title="Volver a la imagen original sin capas acumuladas" style="display:none;">
+            <span>↩️</span><span>Original Real</span>
+          </button>
+        </div>
+
+        <div class="toolbar-group zoom-controls">
+          <button id="zoomOutBtn" class="btn-tool" title="Alejar (-)">−</button>
+          <button id="zoomFitBtn" class="btn-tool btn-tool-text" title="Ajustar al lienzo (0)">Ajustar</button>
+          <button id="zoom100Btn" class="btn-tool btn-tool-text" title="Tamaño real 100%">1:1</button>
+          <button id="zoomInBtn" class="btn-tool" title="Acercar (+)">+</button>
+          <span id="zoomReadout" class="zoom-readout">100%</span>
+        </div>
+      </div>
+
+      <!-- Canvas Viewport Stage -->
+      <div class="canvas-viewport" id="canvasViewport">
+
+        <!-- Empty Dropzone -->
+        <div id="dropzoneOverlay" class="dropzone-overlay">
+          <div class="dropzone-card">
+            <div class="dropzone-icon">⚡</div>
+            <h1 class="dropzone-title">GLITCH ART STUDIO <span class="accent">V2.0</span></h1>
+            <p class="dropzone-sub">Arrastra y suelta tu imagen aquí, pégala con <kbd>Ctrl+V</kbd> o examina tu PC</p>
+            <p class="dropzone-formats">PNG (con transparencia) · JPG · WEBP · BMP · TIFF</p>
+            <div class="dropzone-actions">
+              <button id="btnBrowse" class="btn-primary-lg">📂 EXAMINAR IMAGEN</button>
+              <button id="loadSampleLink" class="btn-secondary-lg">✨ CARGAR IMAGEN CYBERPUNK</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Peek Original Indicator (Spacebar) -->
+        <div id="peekOriginalBadge" class="peek-badge">👁️ VIENDO ORIGINAL (suelta Espacio)</div>
+
+        <!-- Feedback Layer Indicator -->
+        <div id="feedbackBadge" class="feedback-badge" style="display:none;">♻️ CAPA FEEDBACK #<span id="feedbackLayerNum">1</span></div>
+
+        <!-- Subtle Non-Blocking Processing Pill -->
+        <div id="renderPill" class="render-pill">
+          <span class="mini-spinner"></span>
+          <span>PROCESANDO...</span>
+        </div>
+
+        <!-- Blocking Loader (Uploads & Heavy Exports) -->
+        <div id="loadingOverlay" class="loading-overlay">
+          <div class="cyber-spinner"></div>
+          <div id="loadingText" class="loading-text">PROCESANDO...</div>
+        </div>
+
+        <!-- Pan & Zoom Stage (Single & Split modes) -->
+        <div id="canvasStage" class="canvas-stage" style="display:none;">
+          <div id="panZoomContainer" class="pan-zoom-container">
+            <img id="previewImg" class="preview-img" alt="Vista previa Glitch" draggable="false">
+
+            <!-- Split Wipe Container -->
+            <div id="splitContainer" class="split-container" style="display:none;">
+              <img id="splitOriginalImg" class="preview-img" alt="Original" draggable="false">
+              <img id="splitGlitchImg" class="split-overlay-img" alt="Glitch" draggable="false">
+              <span class="split-label split-label-left">ORIGINAL</span>
+              <span class="split-label split-label-right">GLITCH</span>
+              <div id="splitSliderLine" class="split-slider-line">
+                <div class="split-handle">◀▶</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Side-by-Side Comparison View -->
+        <div id="sideBySideView" class="side-by-side-view" style="display:none;">
+          <div class="side-pane">
+            <span class="side-tag">ORIGINAL</span>
+            <img id="sideOriginalImg" alt="Original" draggable="false">
+          </div>
+          <div class="side-pane">
+            <span class="side-tag side-tag-glitch">GLITCH V2.0</span>
+            <img id="sideGlitchImg" alt="Glitch" draggable="false">
+          </div>
+        </div>
+
+        <!-- 2x2 Variants Explorer Grid -->
+        <div id="variantsView" class="variants-view" style="display:none;">
+          <div class="variants-bar">
+            <div class="variants-bar-left">
+              <span class="variants-title">⊞ EXPLORADOR 4× VARIANTES</span>
+              <div class="variants-mode-pills">
+                <button class="vmode-btn" data-vmode="seed" title="4 semillas distintas con los mismos efectos">🎯 Semillas</button>
+                <button class="vmode-btn active" data-vmode="mutate" title="4 mutaciones cercanas a tu configuración actual">🧬 Mutaciones</button>
+                <button class="vmode-btn" data-vmode="chaos" title="4 combinaciones totalmente aleatorias (respetando candados)">🎲 Caos Total</button>
+              </div>
+            </div>
+            <button id="btnRegenVariants" class="btn-top btn-top-accent">🔄 Generar otras 4</button>
+          </div>
+          <div id="variantsGrid" class="variants-grid">
+            <!-- 4 variant cards populated dynamically -->
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Bottom History Filmstrip + Compact HUD -->
+      <footer class="workspace-bottom">
+        <div class="filmstrip-section">
+          <div class="filmstrip-header">
+            <span class="filmstrip-title">🎞️ HISTORIAL</span>
+            <span id="historyCount" class="filmstrip-count">0</span>
+            <button id="btnFilterFavs" class="btn-micro" title="Mostrar solo favoritos ⭐">⭐</button>
+          </div>
+          <div id="historyFilmstrip" class="history-filmstrip">
+            <div class="filmstrip-empty">Tus renders aparecerán aquí para volver atrás en 1 clic</div>
+          </div>
+        </div>
+
+        <div class="hud-bar">
+          <div class="hud-tags">
+            <span id="hudRes" class="hud-tag">RES <strong>--</strong></span>
+            <span id="hudLatency" class="hud-tag">TIEMPO <strong>0 ms</strong></span>
+            <span id="hudEffects" class="hud-tag">CADENA <strong>0</strong></span>
+            <span id="hudAlpha" class="hud-tag" style="display:none;">ALPHA <strong>PNG</strong></span>
+          </div>
+          <div class="hud-shortcuts">
+            <kbd>Espacio</kbd> Original · <kbd>Ctrl+Enter</kbd> Procesar · <kbd>Ctrl+R</kbd> Caos · <kbd>Ctrl+Z</kbd> Deshacer
+          </div>
+        </div>
+      </footer>
+
+    </section>
+
+    <!-- RIGHT: STUDIO CONTROLS DECK (TABS + STICKY FOOTER) -->
+    <aside class="controls-panel">
+
+      <!-- Pinned Top: Global Intensity + Seed -->
+      <div class="deck-top-pinned">
+        <!-- Intensity Row -->
+        <div class="global-control-block">
+          <div class="control-row-header">
+            <span class="control-label">💥 INTENSIDAD GLOBAL</span>
+            <div class="control-row-right">
+              <div class="mini-presets">
+                <button class="btn-mini-preset" data-val="25">25</button>
+                <button class="btn-mini-preset" data-val="55">55</button>
+                <button class="btn-mini-preset" data-val="80">80</button>
+                <button class="btn-mini-preset" data-val="98">98</button>
+              </div>
+              <span id="intensityReadout" class="val-readout">80%</span>
+              <button id="btnLockIntensity" class="btn-lock" title="Bloquear intensidad al aleatorizar">🔓</button>
+            </div>
+          </div>
+          <input type="range" id="intensitySlider" class="studio-slider" min="0" max="100" value="80">
+        </div>
+
+        <!-- Seed Row -->
+        <div class="seed-compact-row">
+          <span class="seed-tag">SEED</span>
+          <input type="number" id="seedInput" class="studio-input" placeholder="Aleatoria..." min="1" max="999999999">
+          <button id="btnRerollSeed" class="btn-icon-sm" title="Nueva semilla aleatoria">🎲</button>
+          <button id="btnLockSeed" class="btn-lock" title="Bloquear semilla actual">🔓</button>
+        </div>
+      </div>
+
+      <!-- Panel Tabs -->
+      <nav class="panel-tabs">
+        <button class="panel-tab active" data-tab="effects">
+          <span>⚡ Efectos</span>
+          <span id="tabEffectsBadge" class="tab-badge">34</span>
+        </button>
+        <button class="panel-tab" data-tab="chain">
+          <span>⛓️ Cadena</span>
+          <span id="tabChainBadge" class="tab-badge tab-badge-cyan">0</span>
+        </button>
+        <button class="panel-tab" data-tab="settings">
+          <span>🎛️ Mezcla &amp; GIF</span>
+        </button>
+      </nav>
+
+      <!-- Scrollable Tab Body -->
+      <div class="panel-tab-content">
+
+        <!-- TAB 1: EFFECTS CATALOG -->
+        <div id="tab-effects" class="tab-pane active">
+          <div class="effects-filter-header">
+            <div class="search-wrap">
+              <span class="search-icon">🔍</span>
+              <input type="text" id="effectSearchInput" class="search-input" placeholder="Buscar entre 34 efectos...">
+              <button id="btnClearSearch" class="btn-clear-search" style="display:none;">×</button>
+            </div>
+            <div id="categoryPills" class="category-pills">
+              <!-- Populated dynamically -->
+            </div>
+            <div class="effects-bulk-bar">
+              <button id="btnSelectAll" class="btn-chip">Todos</button>
+              <button id="btnClearAll" class="btn-chip">Limpiar</button>
+              <button id="btnRandomMix" class="btn-chip btn-chip-magenta">🎲 Mezcla</button>
+              <button id="btnUnlockAll" class="btn-chip" title="Quitar todos los candados de efectos">🔓 Sin candados</button>
+              <label class="only-active-toggle">
+                <input type="checkbox" id="onlyActiveToggle">
+                <span>Activos</span>
+              </label>
+            </div>
+          </div>
+
+          <div id="effectsContainer" class="effects-list">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- TAB 2: EFFECT CHAIN / ORDER -->
+        <div id="tab-chain" class="tab-pane">
+          <div class="chain-header-bar">
+            <div class="chain-hint">El orden cambia el resultado: arrastra <code>⋮⋮</code> o usa ↑↓</div>
+            <div class="chain-quick-actions">
+              <button id="btnShuffleOrder" class="btn-chip btn-chip-cyan">🔀 Mezclar Orden</button>
+              <button id="btnRandStrengths" class="btn-chip">🎚️ Fuerzas 🎲</button>
+              <button id="btnClearChain" class="btn-chip">🗑️ Vaciar</button>
+            </div>
+          </div>
+          <div id="chainList" class="chain-list">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- TAB 3: BLEND, ALPHA, ANIMATED EXPORT & RECIPES -->
+        <div id="tab-settings" class="tab-pane">
+          <!-- Blend & Opacity -->
+          <div class="settings-card">
+            <div class="settings-card-title">🎨 MEZCLA CON ORIGINAL</div>
+            <div class="setting-field">
+              <div class="control-row-header">
+                <span class="field-label">Opacidad Glitch (Dry / Wet)</span>
+                <span id="opacityReadout" class="val-readout-sm">100%</span>
+              </div>
+              <input type="range" id="opacitySlider" class="studio-slider studio-slider-cyan" min="0" max="100" value="100">
+            </div>
+            <div class="setting-field">
+              <label class="field-label" for="blendModeSelect">Modo de Fusión</label>
+              <select id="blendModeSelect" class="studio-select">
+                <!-- Populated dynamically -->
+              </select>
+            </div>
+          </div>
+
+          <!-- Transparency & Preview Speed -->
+          <div class="settings-card">
+            <div class="settings-card-title">⚙️ IMAGEN Y RENDIMIENTO</div>
+            <label class="switch-row">
+              <div>
+                <div class="switch-title">Preservar Transparencia (PNG Alpha)</div>
+                <div class="switch-sub">Mantiene el fondo transparente en logos y stickers</div>
+              </div>
+              <input type="checkbox" id="preserveAlphaToggle">
+            </label>
+            <div class="setting-field" style="margin-top:10px;">
+              <label class="field-label" for="previewQualitySelect">Resolución de Vista Previa (Export siempre es 100% HD)</label>
+              <select id="previewQualitySelect" class="studio-select">
+                <option value="900">⚡ Ultrarrápido (900px)</option>
+                <option value="1280" selected>⚖️ Equilibrado (1280px)</option>
+                <option value="1800">💎 Alta Calidad (1800px)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Animated GIF / WebP Export -->
+          <div class="settings-card settings-card-accent">
+            <div class="settings-card-title">🎬 EXPORTAR GLITCH ANIMADO (LOOP)</div>
+            <div class="anim-grid">
+              <div class="setting-field">
+                <label class="field-label" for="animFormatSelect">Formato</label>
+                <select id="animFormatSelect" class="studio-select">
+                  <option value="gif">GIF Animado</option>
+                  <option value="webp">WebP Animado</option>
+                </select>
+              </div>
+              <div class="setting-field">
+                <label class="field-label" for="animModeSelect">Movimiento</label>
+                <select id="animModeSelect" class="studio-select">
+                  <option value="chaotic">Caótico (Semillas)</option>
+                  <option value="pulse">Pulso de Intensidad</option>
+                  <option value="burst">Ráfaga Strobe</option>
+                </select>
+              </div>
+              <div class="setting-field">
+                <label class="field-label" for="animFramesInput">Frames (<span id="animFramesVal">8</span>)</label>
+                <input type="range" id="animFramesInput" class="studio-slider studio-slider-cyan" min="4" max="16" value="8">
+              </div>
+              <div class="setting-field">
+                <label class="field-label" for="animFpsInput">Velocidad (<span id="animFpsVal">10</span> FPS)</label>
+                <input type="range" id="animFpsInput" class="studio-slider studio-slider-cyan" min="4" max="20" value="10">
+              </div>
+            </div>
+            <button id="btnExportAnim" class="btn-anim-export">
+              <span>🎬 GENERAR Y DESCARGAR LOOP</span>
+            </button>
+          </div>
+
+          <!-- Custom Recipes Save / Import / Export -->
+          <div class="settings-card">
+            <div class="settings-card-title">💾 RECETAS PERSONALIZADAS</div>
+            <div class="recipe-actions">
+              <button id="btnSaveCustomPreset" class="btn-chip btn-chip-cyan">➕ Guardar en Barra</button>
+              <button id="btnExportRecipeJson" class="btn-chip">📤 Exportar JSON</button>
+              <button id="btnImportRecipeJson" class="btn-chip">📥 Importar JSON</button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- STICKY FOOTER: RANDOMIZER TOOLKIT + RENDER + EXPORT -->
+      <div class="deck-footer-sticky">
+
+        <!-- Granular Randomizer Toolkit -->
+        <div class="randomizer-toolkit">
+          <span class="toolkit-label">🎲 ALEATORIO</span>
+          <div class="toolkit-btns">
+            <button id="btnMutate" class="btn-rand-tool" title="Mutar suavemente fuerzas, semilla y ±1 efecto (respeta candados)">🧬 Mutar</button>
+            <button id="btnQuickSeed" class="btn-rand-tool" title="Solo nueva semilla manteniendo cadena exacta">🎯 Semilla</button>
+            <button id="btnQuickOrder" class="btn-rand-tool" title="Reordenar los efectos activos al azar">🔀 Orden</button>
+            <button id="btnQuickStrengths" class="btn-rand-tool" title="Aleatorizar fuerzas de los efectos activos">🎚️ Fuerzas</button>
+            <button id="btnQuick4x" class="btn-rand-tool btn-rand-4x" title="Generar 4 variantes rápidas en vista 2x2">⊞ 4×</button>
+          </div>
+        </div>
+
+        <!-- Primary Action Row -->
+        <div class="primary-actions-row">
+          <button id="btnProcessGlitch" class="btn-render-primary" title="Renderizar con la configuración actual (Ctrl+Enter)">
+            <span>⚡ PROCESAR</span>
+          </button>
+          <button id="btnRandomizeAll" class="btn-chaos-primary" title="Caos total respetando tus candados (Ctrl+R)">
+            <span>🎲 CAOS TOTAL</span>
+          </button>
+        </div>
+
+        <!-- Export Row -->
+        <div class="export-footer-row">
+          <select id="exportFormatSelect" class="export-format-select" title="Formato de exportación HD">
+            <option value="png">PNG HD</option>
+            <option value="jpg">JPG HD</option>
+            <option value="webp">WEBP HD</option>
+          </select>
+          <button id="btnDownload" class="btn-export-hd" title="Descargar imagen a resolución original completa">
+            <span>💾 DESCARGAR</span>
+          </button>
+          <button id="btnCopyClipboard" class="btn-copy-clip" title="Copiar imagen al portapapeles">
+            <span>📋</span>
+          </button>
+        </div>
+
+      </div>
+
+    </aside>
+
+  </main>
+
+  <script src="/static/js/viewport.js"></script>
+  <script src="/static/js/controls.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

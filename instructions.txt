@@ -1,0 +1,1028 @@
+Below is a complete, self-contained “glitch art dropzone” for Windows.
+
+You will have two files:
+
+1. `glitch_art.py` — the Python glitch engine.
+2. `glitch_dropzone.bat` — the Windows drag-and-drop launcher.
+
+Put both files in the same folder. Then drag any JPG/PNG image onto the `.bat` file. It will create a new file in the same folder named something like:
+
+```text
+photo_glitch.jpg
+```
+
+or
+
+```text
+photo_glitch.png
+```
+
+depending on the input extension.
+
+---
+
+## Prerequisites
+
+Install Python 3, then install the required libraries:
+
+```bash
+pip install pillow numpy
+```
+
+The script uses only:
+
+- `Pillow`
+- `numpy`
+
+---
+
+# 1. Python script: `glitch_art.py`
+
+```python
+#!/usr/bin/env python3
+"""
+glitch_art.py
+
+Automatic aggressive glitch-art generator.
+
+Usage:
+    python glitch_art.py image.jpg
+    python glitch_art.py image.png --seed 1234 --intensity 90
+    python glitch_art.py image.jpg --output C:\\glitch_out
+
+Designed to be called from a Windows .bat dropzone.
+"""
+
+import argparse
+import random
+import sys
+from pathlib import Path
+
+import numpy as np
+from PIL import Image, ImageEnhance
+
+
+# Compatibility for older/newer Pillow resampling constants.
+try:
+    RESAMPLE_LANCZOS = Image.Resampling.LANCZOS
+    RESAMPLE_NEAREST = Image.Resampling.NEAREST
+except AttributeError:
+    RESAMPLE_LANCZOS = Image.LANCZOS
+    RESAMPLE_NEAREST = Image.NEAREST
+
+
+SUPPORTED_OUTPUT = {
+    ".jpg": "JPEG",
+    ".jpeg": "JPEG",
+    ".png": "PNG",
+    ".bmp": "BMP",
+    ".tif": "TIFF",
+    ".tiff": "TIFF",
+    ".webp": "WEBP",
+}
+
+
+def make_output_path(input_path, out_dir=None):
+    """
+    Create output path in the same folder as input, with _glitch suffix.
+
+    Example:
+        C:\\images\\cat.png -> C:\\images\\cat_glitch.png
+    """
+    p = Path(input_path)
+
+    if out_dir:
+        p = Path(out_dir) / p.name
+
+    suffix = p.suffix.lower()
+    if suffix not in SUPPORTED_OUTPUT:
+        suffix = ".png"
+
+    return p.with_name(f"{p.stem}_glitch{suffix}")
+
+
+def save_image(img, path):
+    """
+    Save image with appropriate format based on extension.
+    """
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    suffix = path.suffix.lower()
+    fmt = SUPPORTED_OUTPUT.get(suffix)
+
+    if fmt is None:
+        path = path.with_suffix(".png")
+        fmt = "PNG"
+
+    if fmt == "JPEG":
+        if img.mode != "RGB":
+            img = img.convert("RGB")
+        img.save(path, format=fmt, quality=95, optimize=True)
+    elif fmt == "WEBP":
+        img.save(path, format=fmt, quality=95, method=4)
+    else:
+        img.save(path, format=fmt)
+
+    return path
+
+
+# ---------------------------------------------------------------------------
+# Glitch effects
+# ---------------------------------------------------------------------------
+
+def effect_pixel_sort(arr, rng, nrng, intensity):
+    """
+    Sort pixels by luminance or a random channel in horizontal/vertical bands.
+    """
+    h, w, _ = arr.shape
+    out = arr.copy()
+
+    n_bands = max(1, int(h * rng.uniform(0.05, 0.25)))
+
+    for _ in range(n_bands):
+        if rng.random() < 0.5:
+            # Horizontal row sorting.
+            band_h = rng.randint(1, max(2, h // 12))
+            y0 = rng.randint(0, max(1, h - band_h))
+            y1 = min(h, y0 + band_h)
+
+            band = out[y0:y1]
+            if band.size == 0:
+                continue
+
+            if rng.random() < 0.5:
+                lum = band.astype(np.float32).mean(axis=2)
+            else:
+                lum = band[..., rng.randint(0, 2)].astype(np.float32)
+
+            idx = np.argsort(lum, axis=1)
+            if rng.random() < 0.5:
+                idx = idx[:, ::-1].copy()
+
+            out[y0:y1] = np.take_along_axis(
+                band,
+                np.broadcast_to(idx[:, :, None], band.shape),
+                axis=1
+            )
+        else:
+            # Vertical column sorting.
+            band_w = rng.randint(1, max(2, w // 12))
+            x0 = rng.randint(0, max(1, w - band_w))
+            x1 = min(w, x0 + band_w)
+
+            band = out[:, x0:x1]
+            if band.size == 0:
+                continue
+
+            if rng.random() < 0.5:
+                lum = band.astype(np.float32).mean(axis=2)
+            else:
+                lum = band[..., rng.randint(0, 2)].astype(np.float32)
+
+            idx = np.argsort(lum, axis=0)
+            if rng.random() < 0.5:
+                idx = idx[::-1, :].copy()
+
+            out[:, x0:x1] = np.take_along_axis(
+                band,
+                np.broadcast_to(idx[:, :, None], band.shape),
+                axis=0
+            )
+
+    return out
+
+
+def effect_channel_shift(arr, rng, nrng, intensity):
+    """
+    Shift RGB channels independently to create chromatic aberration.
+    """
+    h, w, _ = arr.shape
+    out = arr.copy()
+
+    max_shift = max(1, int(max(h, w) * rng.uniform(0.02, 0.18)))
+
+    for c in range(3):
+        if rng.random() < 0.75:
+            dx = rng.randint(-max_shift, max_shift)
+            dy = rng.randint(-max_shift, max_shift)
+            out[..., c] = np.roll(arr[..., c], shift=(dy, dx), axis=(0, 1))
+
+    # Sometimes duplicate one channel into another.
+    if rng.random() < 0.35:
+        c = rng.randint(0, 2)
+        src = rng.randint(0, 2)
+        out[..., c] = arr[..., src]
+
+    return out
+
+
+def effect_block_displace(arr, rng, nrng, intensity):
+    """
+    Move, swap, invert, or randomize rectangular blocks.
+    """
+    h, w, _ = arr.shape
+    out = arr.copy()
+
+    n_blocks = max(
+        3,
+        int((h * w) / 25000 * rng.uniform(0.5, 2.0) * (intensity / 100))
+    )
+
+    for _ in range(n_blocks):
+        bh = min(h, rng.randint(4, max(5, h // 10)))
+        bw = min(w, rng.randint(4, max(5, w // 10)))
+
+        if bh <= 0 or bw <= 0:
+            continue
+
+        y0 = rng.randint(0, h - bh)
+        x0 = rng.randint(0, w - bw)
+
+        block = out[y0:y0 + bh, x0:x0 + bw].copy()
+        action = rng.random()
+
+        if action < 0.45:
+            # Displace block.
+            dy = rng.randint(-max(1, h // 4), max(1, h // 4))
+            dx = rng.randint(-max(1, w // 4), max(1, w // 4))
+
+            y1 = max(0, min(h - bh, y0 + dy))
+            x1 = max(0, min(w - bw, x0 + dx))
+
+            out[y1:y1 + bh, x1:x1 + bw] = block
+
+        elif action < 0.65:
+            # Swap with another block.
+            y2 = rng.randint(0, h - bh)
+            x2 = rng.randint(0, w - bw)
+
+            other = out[y2:y2 + bh, x2:x2 + bw].copy()
+            out[y0:y0 + bh, x0:x0 + bw] = other
+            out[y2:y2 + bh, x2:x2 + bw] = block
+
+        elif action < 0.80:
+            # Replace with random bytes.
+            out[y0:y0 + bh, x0:x0 + bw] = nrng.integers(
+                0, 256, size=(bh, bw, 3), dtype=np.uint8
+            )
+        else:
+            # Invert block.
+            out[y0:y0 + bh, x0:x0 + bw] = 255 - block
+
+    return out
+
+
+def effect_scanlines(arr, rng, nrng, intensity):
+    """
+    Corrupt horizontal scanline bands.
+    """
+    h, w, _ = arr.shape
+    out = arr.copy()
+
+    n = max(3, int(h * rng.uniform(0.02, 0.12)))
+
+    for _ in range(n):
+        y = rng.randint(0, h - 1)
+        band = rng.randint(1, max(2, h // 25))
+        y1 = min(h, y + band)
+
+        action = rng.random()
+
+        if action < 0.30:
+            dx = rng.randint(-max(1, w // 4), max(1, w // 4))
+            out[y:y1] = np.roll(arr[y:y1], dx, axis=1)
+        elif action < 0.50:
+            out[y:y1] = 255 - arr[y:y1]
+        elif action < 0.70:
+            out[y:y1] = nrng.integers(
+                0, 256, size=(y1 - y, w, 3), dtype=np.uint8
+            )
+        elif action < 0.85:
+            src = rng.randint(0, h - 1)
+            out[y:y1] = arr[src]
+        else:
+            out[y:y1] = rng.choice([0, 255])
+
+    return out
+
+
+def effect_databend(arr, rng, nrng, intensity):
+    """
+    Simulate raw byte corruption / databending.
+    """
+    h, w, _ = arr.shape
+    out = arr.copy()
+
+    n_regions = max(
+        2,
+        int((h * w) / 50000 * rng.uniform(0.5, 2.0) * (intensity / 100))
+    )
+
+    for _ in range(n_regions):
+        bh = min(h, rng.randint(1, max(2, h // 8)))
+        bw = min(w, rng.randint(1, max(2, w // 8)))
+
+        if bh <= 0 or bw <= 0:
+            continue
+
+        y = rng.randint(0, h - bh)
+        x = rng.randint(0, w - bw)
+
+        region = out[y:y + bh, x:x + bw]
+        action = rng.random()
+
+        if action < 0.25:
+            out[y:y + bh, x:x + bw] = nrng.integers(
+                0, 256, size=region.shape, dtype=np.uint8
+            )
+        elif action < 0.40:
+            out[y:y + bh, x:x + bw] = 255 - region
+        elif action < 0.55:
+            tmp = region[..., 0].copy()
+            out[y:y + bh, x:x + bw, 0] = region[..., 1]
+            out[y:y + bh, x:x + bw, 1] = tmp
+        elif action < 0.70:
+            mask = nrng.integers(0, 256, size=region.shape, dtype=np.uint8)
+            out[y:y + bh, x:x + bw] = np.bitwise_xor(region, mask)
+        elif action < 0.85:
+            shift = rng.choice([-1, 1]) * rng.randint(1, 4)
+            out[y:y + bh, x:x + bw] = np.roll(region, shift, axis=1)
+        else:
+            levels = rng.randint(2, 4)
+            step = 256 // levels
+            out[y:y + bh, x:x + bw] = ((region // step) * step).astype(np.uint8)
+
+    # Random sparse byte corruption.
+    n_bytes = int(out.size * rng.uniform(0.0005, 0.015) * (intensity / 100))
+    if n_bytes > 0:
+        flat = out.ravel()
+        idx = nrng.integers(0, flat.size, size=min(n_bytes, flat.size))
+        flat[idx] = nrng.integers(0, 256, size=idx.shape, dtype=np.uint8)
+
+    return out
+
+
+def effect_posterize(arr, rng, nrng, intensity):
+    """
+    Reduce color depth per channel and apply random channel gain.
+    """
+    out = arr.copy()
+
+    for c in range(3):
+        levels = rng.randint(2, 12)
+        step = 256 // levels
+        out[..., c] = ((out[..., c] // step) * step).astype(np.uint8)
+
+    for c in range(3):
+        gain = rng.uniform(0.5, 2.0)
+        out[..., c] = np.clip(
+            out[..., c].astype(np.int16) * gain,
+            0,
+            255
+        ).astype(np.uint8)
+
+    return out
+
+
+def effect_noise(arr, rng, nrng, intensity):
+    """
+    Add random digital noise.
+    """
+    amount = int(10 + 70 * (intensity / 100))
+    noise = nrng.integers(-amount, amount + 1, size=arr.shape, dtype=np.int16)
+    return np.clip(arr.astype(np.int16) + noise, 0, 255).astype(np.uint8)
+
+
+def effect_contrast(arr, rng, nrng, intensity):
+    """
+    Randomly crush or boost contrast, saturation, and brightness.
+    """
+    img = Image.fromarray(arr)
+    img = ImageEnhance.Contrast(img).enhance(rng.uniform(0.6, 2.2))
+    img = ImageEnhance.Color(img).enhance(rng.uniform(0.3, 2.8))
+    img = ImageEnhance.Brightness(img).enhance(rng.uniform(0.7, 1.4))
+    return np.array(img)
+
+
+def effect_shear(arr, rng, nrng, intensity):
+    """
+    Horizontal shear / slant.
+    """
+    h, w, _ = arr.shape
+    out = np.zeros_like(arr)
+
+    shear = rng.uniform(-0.8, 0.8)
+
+    for y in range(h):
+        dx = int((y - h / 2) * shear)
+        out[y] = np.roll(arr[y], dx, axis=0)
+
+    return out
+
+
+def effect_tear(arr, rng, nrng, intensity):
+    """
+    Vertical tearing / slice displacement.
+    """
+    h, w, _ = arr.shape
+    out = arr.copy()
+
+    n = max(3, int(w * rng.uniform(0.01, 0.06)))
+
+    for _ in range(n):
+        bw = min(w, rng.randint(1, max(2, w // 25)))
+        if bw <= 0:
+            continue
+
+        x = rng.randint(0, w - bw)
+        dx = rng.randint(-max(1, w // 4), max(1, w // 4))
+
+        out[:, x:x + bw] = np.roll(arr[:, x:x + bw], dx, axis=1)
+
+        if rng.random() < 0.3:
+            out[:, x:x + bw] = 255 - out[:, x:x + bw]
+
+    return out
+
+
+def effect_vhs(arr, rng, nrng, intensity):
+    """
+    VHS-style tracking bands with noise.
+    """
+    h, w, _ = arr.shape
+    out = arr.copy()
+
+    n = max(2, int(h * rng.uniform(0.01, 0.05)))
+
+    for _ in range(n):
+        y = rng.randint(0, h - 1)
+        band = min(h - y, rng.randint(1, max(2, h // 20)))
+        y1 = y + band
+
+        dx = rng.randint(-max(1, w // 6), max(1, w // 6))
+        out[y:y1] = np.roll(arr[y:y1], dx, axis=1)
+
+        noise = nrng.integers(0, 256, size=(band, w, 3), dtype=np.uint8)
+        out[y:y1] = np.clip(
+            out[y:y1].astype(np.int16) + noise.astype(np.int16) - 128,
+            0,
+            255
+        ).astype(np.uint8)
+
+    return out
+
+
+def effect_pixelate(arr, rng, nrng, intensity):
+    """
+    Downscale and upscale for chunky retro pixels.
+    """
+    h, w, _ = arr.shape
+
+    scale = rng.uniform(0.15, 0.65)
+    new_w = max(16, int(w * scale))
+    new_h = max(16, int(h * scale))
+
+    img = Image.fromarray(arr)
+    img = img.resize((new_w, new_h), RESAMPLE_NEAREST)
+    img = img.resize((w, h), RESAMPLE_NEAREST)
+
+    return np.array(img)
+
+
+def effect_mosaic(arr, rng, nrng, intensity):
+    """
+    Replace random blocks with their average color.
+    """
+    h, w, _ = arr.shape
+    out = arr.copy()
+
+    n = max(5, int((h * w) / 20000 * rng.uniform(0.5, 2.0)))
+
+    for _ in range(n):
+        bh = min(h, rng.randint(4, max(5, h // 10)))
+        bw = min(w, rng.randint(4, max(5, w // 10)))
+
+        if bh <= 0 or bw <= 0:
+            continue
+
+        y = rng.randint(0, h - bh)
+        x = rng.randint(0, w - bw)
+
+        avg = out[y:y + bh, x:x + bw].mean(axis=(0, 1)).astype(np.uint8)
+        out[y:y + bh, x:x + bw] = avg
+
+    return out
+
+
+def effect_invert(arr, rng, nrng, intensity):
+    """
+    Invert random regions, or sometimes the whole image.
+    """
+    h, w, _ = arr.shape
+    out = arr.copy()
+
+    n = rng.randint(1, 5)
+
+    for _ in range(n):
+        bh = min(h, rng.randint(1, max(2, h // 5)))
+        bw = min(w, rng.randint(1, max(2, w // 5)))
+
+        if bh <= 0 or bw <= 0:
+            continue
+
+        y = rng.randint(0, h - bh)
+        x = rng.randint(0, w - bw)
+
+        out[y:y + bh, x:x + bw] = 255 - out[y:y + bh, x:x + bw]
+
+    if rng.random() < 0.2:
+        out = 255 - out
+
+    return out
+
+
+def effect_channel_swap(arr, rng, nrng, intensity):
+    """
+    Swap RGB channels globally.
+    """
+    out = arr.copy()
+    perm = rng.sample([0, 1, 2], 3)
+
+    out[..., 0] = arr[..., perm[0]]
+    out[..., 1] = arr[..., perm[1]]
+    out[..., 2] = arr[..., perm[2]]
+
+    return out
+
+
+def effect_hue_rotate(arr, rng, nrng, intensity):
+    """
+    Cheap hue/channel rotation and color offset.
+    """
+    out = arr.copy()
+
+    shift = rng.randint(1, 3)
+    out[..., 0] = np.roll(arr[..., 0], shift, axis=1)
+    out[..., 1] = np.roll(arr[..., 1], -shift, axis=1)
+
+    for c in range(3):
+        out[..., c] = np.clip(
+            out[..., c].astype(np.int16) + rng.randint(-60, 60),
+            0,
+            255
+        ).astype(np.uint8)
+
+    return out
+
+
+def effect_random_palette(arr, rng, nrng, intensity):
+    """
+    Quantize to a small random palette.
+    """
+    img = Image.fromarray(arr)
+    n_colors = rng.randint(2, 8)
+    dither = rng.choice([0, 1])
+
+    try:
+        img = img.quantize(
+            colors=n_colors,
+            method=Image.MEDIANCUT,
+            dither=dither
+        )
+    except Exception:
+        # Fallback simple posterization.
+        levels = max(2, n_colors)
+        step = 256 // levels
+        return ((arr // step) * step).astype(np.uint8)
+
+    return np.array(img.convert("RGB"))
+
+
+def effect_byte_swap(arr, rng, nrng, intensity):
+    """
+    Swap RGB channels in horizontal bands.
+    """
+    h, w, _ = arr.shape
+    out = arr.copy()
+
+    n = rng.randint(1, 5)
+
+    for _ in range(n):
+        band = min(h, rng.randint(1, max(2, h // 10)))
+        y = rng.randint(0, h - band)
+
+        perm = rng.sample([0, 1, 2], 3)
+
+        out[y:y + band, 0] = arr[y:y + band, perm[0]]
+        out[y:y + band, 1] = arr[y:y + band, perm[1]]
+        out[y:y + band, 2] = arr[y:y + band, perm[2]]
+
+    return out
+
+
+EFFECT_MAP = {
+    "pixel_sort": effect_pixel_sort,
+    "channel_shift": effect_channel_shift,
+    "block_displace": effect_block_displace,
+    "scanlines": effect_scanlines,
+    "databend": effect_databend,
+    "posterize": effect_posterize,
+    "noise": effect_noise,
+    "contrast": effect_contrast,
+    "shear": effect_shear,
+    "tear": effect_tear,
+    "vhs": effect_vhs,
+    "pixelate": effect_pixelate,
+    "mosaic": effect_mosaic,
+    "invert": effect_invert,
+    "channel_swap": effect_channel_swap,
+    "hue_rotate": effect_hue_rotate,
+    "random_palette": effect_random_palette,
+    "byte_swap": effect_byte_swap,
+}
+
+
+def run_effect(name, arr, rng, nrng, intensity):
+    """
+    Run one effect safely. If it fails, return the image unchanged.
+    """
+    func = EFFECT_MAP.get(name)
+    if func is None:
+        return arr
+
+    try:
+        return func(arr, rng, nrng, intensity)
+    except Exception as exc:
+        print(f"  [warn] effect {name} failed: {exc}", file=sys.stderr)
+        return arr
+
+
+def apply_glitch(arr, rng, nrng, intensity):
+    """
+    Apply a random chain of glitch effects.
+    """
+    if intensity <= 0:
+        return arr
+
+    out = arr.copy()
+
+    # Always start with a strong base corruption.
+    base_choices = [
+        "pixel_sort",
+        "channel_shift",
+        "databend",
+        "posterize",
+        "random_palette",
+        "pixelate",
+    ]
+    base = rng.choice(base_choices)
+    out = run_effect(base, out, rng, nrng, intensity)
+
+    # Add random extra effects.
+    names = [name for name in EFFECT_MAP if name != base]
+    n_extra = max(2, int(rng.randint(3, 8) * (intensity / 100)))
+    chosen = rng.sample(names, min(n_extra, len(names)))
+
+    for name in chosen:
+        out = run_effect(name, out, rng, nrng, intensity)
+
+    # Optional final damage.
+    if rng.random() < 0.35:
+        out = run_effect("noise", out, rng, nrng, intensity)
+
+    if rng.random() < 0.20:
+        out = run_effect("channel_swap", out, rng, nrng, intensity)
+
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Main processing
+# ---------------------------------------------------------------------------
+
+def process_image(
+    input_path,
+    out_dir=None,
+    seed=None,
+    intensity=None,
+    max_size=2000,
+    file_index=0
+):
+    """
+    Process one image and save the glitched version.
+    """
+    if seed is None:
+        rng = random.Random()
+        nrng = np.random.default_rng()
+    else:
+        rng = random.Random(seed + file_index)
+        nrng = np.random.default_rng(seed + file_index)
+
+    if intensity is None:
+        intensity = rng.randint(55, 100)
+    else:
+        intensity = max(0, min(100, int(intensity)))
+
+    img = Image.open(input_path)
+    img.load()
+
+    orig_size = img.size
+
+    # Normalize mode to RGB.
+    if img.mode == "P":
+        img = img.convert("RGBA")
+
+    if img.mode in ("RGBA", "LA", "PA"):
+        bg_color = tuple(int(x) for x in nrng.integers(0, 256, 3))
+        bg = Image.new("RGB", img.size, bg_color)
+        alpha = img.split()[-1]
+        bg.paste(img, mask=alpha)
+        img = bg
+    elif img.mode != "RGB":
+        img = img.convert("RGB")
+
+    # For speed and retro chunkiness, process large images at reduced size,
+    # then upscale back to original dimensions.
+    work = img
+    if max_size and max_size > 0 and max(img.size) > max_size:
+        scale = max_size / max(img.size)
+        new_size = (
+            max(1, int(img.size[0] * scale)),
+            max(1, int(img.size[1] * scale))
+        )
+        work = img.resize(new_size, RESAMPLE_LANCZOS)
+
+    arr = np.array(work, dtype=np.uint8)
+    arr = apply_glitch(arr, rng, nrng, intensity)
+
+    out_img = Image.fromarray(arr)
+
+    if out_img.size != orig_size:
+        out_img = out_img.resize(orig_size, RESAMPLE_NEAREST)
+
+    out_path = make_output_path(input_path, out_dir)
+    save_image(out_img, out_path)
+
+    return out_path
+
+
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(
+        description="Automatic aggressive glitch-art generator."
+    )
+    parser.add_argument(
+        "images",
+        nargs="+",
+        help="Input image file(s). JPG, PNG, BMP, TIFF, WEBP, etc."
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="Optional random seed. If omitted, every run is different."
+    )
+    parser.add_argument(
+        "--intensity",
+        type=int,
+        default=None,
+        help="Glitch intensity from 0 to 100. Default: random 55-100."
+    )
+    parser.add_argument(
+        "--max-size",
+        type=int,
+        default=2000,
+        help="Maximum processing dimension. Use 0 to disable downscaling."
+    )
+    parser.add_argument(
+        "--output",
+        type=str,
+        default=None,
+        help="Optional output directory. Default: same folder as input."
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv=None):
+    args = parse_args(argv)
+
+    if args.intensity is not None:
+        args.intensity = max(0, min(100, args.intensity))
+
+    success = True
+
+    for i, img_path in enumerate(args.images):
+        p = Path(img_path)
+
+        if not p.is_file():
+            print(f"Error: not a file: {p}", file=sys.stderr)
+            success = False
+            continue
+
+        print(f"Processing: {p}")
+
+        try:
+            out_path = process_image(
+                p,
+                out_dir=args.output,
+                seed=args.seed,
+                intensity=args.intensity,
+                max_size=args.max_size,
+                file_index=i
+            )
+            print(f"Saved: {out_path}")
+        except Exception as exc:
+            print(f"Failed to process {p}: {exc}", file=sys.stderr)
+            success = False
+
+    return 0 if success else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
+```
+
+---
+
+# 2. Windows dropzone: `glitch_dropzone.bat`
+
+```bat
+@echo off
+setlocal EnableExtensions
+title Glitch Art Dropzone
+
+set "SCRIPT_DIR=%~dp0"
+set "SCRIPT=%SCRIPT_DIR%glitch_art.py"
+
+if not exist "%SCRIPT%" (
+    echo Error: glitch_art.py not found next to this batch file.
+    echo.
+    echo Make sure glitch_art.py is in the same folder as glitch_dropzone.bat
+    pause
+    exit /b 1
+)
+
+if "%~1"=="" (
+    echo Glitch Art Dropzone
+    echo.
+    echo Drag and drop an image file onto this batch file.
+    pause
+    exit /b 1
+)
+
+set "PYCMD="
+set "PYARGS="
+
+where py >nul 2>nul
+if %errorlevel%==0 (
+    py -3 --version >nul 2>nul
+    if %errorlevel%==0 (
+        set "PYCMD=py"
+        set "PYARGS=-3"
+    )
+)
+
+if not defined PYCMD (
+    where python >nul 2>nul
+    if %errorlevel%==0 (
+        set "PYCMD=python"
+    )
+)
+
+if not defined PYCMD (
+    echo Error: Python was not found.
+    echo.
+    echo Install Python 3 and make sure it is added to PATH.
+    pause
+    exit /b 1
+)
+
+echo Running: %PYCMD% %PYARGS% "%SCRIPT%" %*
+%PYCMD% %PYARGS% "%SCRIPT%" %*
+
+if errorlevel 1 (
+    echo.
+    echo Glitch process reported an error.
+    pause
+)
+
+endlocal
+```
+
+---
+
+## How to use it
+
+1. Create a folder, for example:
+
+```text
+C:\GlitchTool\
+```
+
+2. Put these two files inside it:
+
+```text
+C:\GlitchTool\glitch_art.py
+C:\GlitchTool\glitch_dropzone.bat
+```
+
+3. Install dependencies:
+
+```bash
+pip install pillow numpy
+```
+
+4. Drag any image onto:
+
+```text
+glitch_dropzone.bat
+```
+
+5. The tool creates a new file in the same folder as the original image:
+
+```text
+original_glitch.jpg
+```
+
+or
+
+```text
+original_glitch.png
+```
+
+---
+
+## What the script does
+
+The script applies a random chain of effects, including:
+
+- Pixel sorting
+- RGB channel separation
+- Block displacement
+- Scanline corruption
+- Databend-style byte corruption
+- Random palette quantization
+- VHS tracking
+- Shearing
+- Tearing
+- Noise
+- Posterization
+- Channel swapping
+- Inversion
+- Mosaic corruption
+- Pixelation
+
+Every run is different because the effect order, strength, and parameters are randomized.
+
+---
+
+## Optional command-line usage
+
+You can also run the Python script directly:
+
+```bash
+python glitch_art.py photo.jpg
+```
+
+Force a specific random seed:
+
+```bash
+python glitch_art.py photo.jpg --seed 42
+```
+
+Set intensity manually:
+
+```bash
+python glitch_art.py photo.jpg --intensity 95
+```
+
+Process multiple images:
+
+```bash
+python glitch_art.py photo1.jpg photo2.png photo3.bmp
+```
+
+Save output to another folder:
+
+```bash
+python glitch_art.py photo.jpg --output C:\glitch_output
+```
+
+Disable automatic downscaling:
+
+```bash
+python glitch_art.py photo.jpg --max-size 0
+```
+
+---
+
+## Notes
+
+- The `.bat` file prefers the Python launcher `py -3` if available, then falls back to `python`.
+- The Python script caps processing resolution to 2000 pixels by default for speed and a chunkier retro look.
+- The final image is upscaled back to the original dimensions.
+- If you want the batch window to stay open after a successful run, add this line before `endlocal`:
+
+```bat
+pause
+```
