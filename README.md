@@ -1,4 +1,4 @@
-# ⚡ PNG-Glich-Lab — GLITCH_CORE STUDIO v2.0
+# ⚡ PNG-Glitch-Lab — GLITCH_CORE STUDIO v2.0
 
 Estudio web local de arte glitch destructivo con interfaz optimizada para **16:9**, motor modular de **34 efectos**, cadena reordenable, suite completa de aleatoriedad con candados y exportación en alta resolución o loops animados (`GIF` / `WebP`).
 
